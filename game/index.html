@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Lantern Maze</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #eef1f5; }
+  #wrap {
+    position: fixed; left: 50%; top: 50%; width: 1280px; height: 720px;
+    transform: translate(-50%, -50%) scale(var(--scale, 1));
+    transform-origin: center center;
+    display: flex; background: #0d0f14;
+    box-shadow: 0 0 80px rgba(0, 0, 0, 0.8);
+  }
+  #game { width: 880px; height: 720px; display: block; touch-action: none; cursor: pointer; }
+  #panel {
+    width: 400px; height: 720px; box-sizing: border-box; padding: 16px 20px;
+    background: #12151d; border-left: 1px solid #232838; display: flex; flex-direction: column; gap: 10px;
+  }
+  #panel h1 { margin: 0; font-size: 24px; letter-spacing: 0.5px; color: #ffd166; }
+  #panel .tagline { margin: -6px 0 0; color: #9aa3b5; font-size: 13px; }
+  #map { width: 356px; height: 200px; background: #05060a; border: 1px solid #232838; border-radius: 6px; }
+  .map-label { color: #9aa3b5; font-size: 12px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: -6px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: #1a1e29; border: 1px solid #232838; border-radius: 6px; padding: 8px 10px; }
+  .stat .label { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #9aa3b5; }
+  .stat .value { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat .value small { font-size: 13px; color: #9aa3b5; font-weight: 400; }
+  .row { display: flex; gap: 8px; }
+  button {
+    flex: 1; padding: 10px 8px; font-size: 14px; font-weight: 600; cursor: pointer;
+    color: #12151d; background: #ffd166; border: none; border-radius: 6px;
+  }
+  button:hover { background: #ffcf4d; }
+  button:disabled { background: #2a3040; color: #8b93a3; cursor: default; }
+  button.secondary { background: #252b38; color: #eef1f5; }
+  button.secondary:hover { background: #2f3648; }
+  select {
+    flex: 1; padding: 10px 8px; font-size: 14px; background: #1a1e29; color: #eef1f5;
+    border: 1px solid #232838; border-radius: 6px;
+  }
+  .hint { font-size: 12.5px; line-height: 1.6; color: #9aa3b5; margin: 0; }
+  .hint b { color: #eef1f5; }
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; text-align: center;
+    background: rgba(5, 6, 10, 0.82); backdrop-filter: blur(2px); z-index: 5;
+  }
+  .overlay.hidden { display: none; }
+  .overlay h2 { margin: 0; font-size: 52px; color: #ffd166; letter-spacing: 1px; }
+  .overlay p { margin: 0; max-width: 560px; font-size: 16px; line-height: 1.6; color: #c9cfdb; }
+  .overlay .big { font-size: 34px; letter-spacing: 2px; }
+  .overlay button { flex: none; padding: 13px 34px; font-size: 17px; }
+  #win-stars { font-size: 40px; color: #ffd700; letter-spacing: 6px; }
+  #win-stats { font-size: 16px; line-height: 1.9; color: #c9cfdb; }
+  #win-stats strong { color: #fff3c4; }
+  #title-best { color: #9aa3b5; font-size: 14px; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="880" height="720" aria-label="The Lantern Maze: carry the lantern through the dark maze and find the golden exit"></canvas>
+  <aside id="panel">
+    <h1>The Lantern Maze</h1>
+    <p class="tagline">Carry the light. Find the golden gate.</p>
+    <div class="map-label">Map — fills as you explore</div>
+    <canvas id="map" width="356" height="200"></canvas>
+    <div class="stats">
+      <div class="stat"><div class="label">Time</div><div class="value" id="hud-time">00:00.0</div></div>
+      <div class="stat"><div class="label">Steps</div><div class="value" id="hud-steps">0</div></div>
+      <div class="stat"><div class="label">Explored</div><div class="value" id="hud-explored">0%</div></div>
+      <div class="stat"><div class="label">Embers</div><div class="value" id="hud-embers">0/5</div></div>
+    </div>
+    <div class="row">
+      <select id="difficulty" aria-label="Difficulty">
+        <option value="easy">Easy · Courtyard</option>
+        <option value="medium" selected>Medium · Old Town</option>
+        <option value="hard">Hard · Deep Dark</option>
+      </select>
+    </div>
+    <div class="row">
+      <button id="btn-new" type="button">New Maze</button>
+      <button id="btn-flare" class="secondary" type="button">Flare (F) · +10s</button>
+    </div>
+    <div class="row">
+      <button id="btn-sound" class="secondary" type="button">Sound: on (M)</button>
+    </div>
+    <p class="hint"><b>Move</b> Arrows / WASD, or click a cell to walk there. <b>Flare (F)</b> lights the whole maze for 3 seconds and adds 10 seconds to your time. Find the <b style="color:#ffd700">golden exit</b>; gather embers for extra stars. <b>Esc</b> pauses.</p>
+  </aside>
+  <div id="screen-title" class="overlay">
+    <h2>The Lantern Maze</h2>
+    <p>Night has swallowed the old town, and only your lantern is lit. Walk the dark
+    corridors, let the map fill in as you explore, gather the embers, and find the
+    golden gate before your time runs long.</p>
+    <button id="btn-start" type="button">Start the run</button>
+    <p id="title-best">No finished run yet on this difficulty — set the first best time.</p>
+    <p class="hint">Arrows / WASD to walk · click a cell to walk there · F for a flare · Esc to pause</p>
+  </div>
+  <div id="screen-win" class="overlay hidden">
+    <h2 class="big">You found the gate!</h2>
+    <div id="win-stars">★★★</div>
+    <div id="win-stats"></div>
+    <div class="row" style="width: 420px">
+      <button id="btn-win-again" type="button">Run it again</button>
+      <button id="btn-win-new" class="secondary" type="button">Change maze</button>
+    </div>
+  </div>
+  <div id="screen-pause" class="overlay hidden">
+    <h2 class="big">Paused</h2>
+    <p>The lantern waits. Your time is stopped.</p>
+    <div class="row" style="width: 420px">
+      <button id="btn-resume" type="button">Keep going</button>
+      <button id="btn-restart" class="secondary" type="button">Restart maze</button>
+    </div>
+  </div>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script>
+  // Fit the fixed 1280x720 stage into the window without changing its layout.
+  function fitStage() {
+    const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    document.getElementById('wrap').style.setProperty('--scale', String(scale));
+  }
+  window.addEventListener('resize', fitStage);
+  fitStage();
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
